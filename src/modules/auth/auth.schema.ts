@@ -5,7 +5,9 @@ export const registerSchema = z.object({
   lastName: z.string().trim().min(2).max(100).optional(),
   email: z.email().trim().toLowerCase(),
   password: z.string().min(8).max(72),
-  acceptedTerms: z.literal(true, { error: 'Du måste godkänna villkor och integritetspolicy' }),
+  acceptedTerms: z.literal(true, {
+    error: 'Du måste godkänna villkoren och ha tagit del av integritetspolicyn',
+  }),
 });
 
 export const loginSchema = z.object({

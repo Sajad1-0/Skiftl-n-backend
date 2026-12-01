@@ -72,7 +72,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResponse> 
   if (existingUser) throw new AppError(409, 'E-postadressen används redan');
 
   if (input.acceptedTerms !== true) {
-    throw new AppError(400, 'Du måste godkänna villkor och integritetspolicy');
+    throw new AppError(400, 'Du måste godkänna villkoren och ha tagit del av integritetspolicyn');
   }
 
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);

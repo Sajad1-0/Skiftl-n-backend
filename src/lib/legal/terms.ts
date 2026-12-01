@@ -1,1 +1,1 @@
-export const CURRENT_TERMS_VERSION = '2026-11-23' as const;
+export const CURRENT_TERMS_VERSION = '2026-12-01' as const;
