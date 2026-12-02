@@ -31,6 +31,7 @@ export const users = pgTable('users', {
   stripeSubscriptionStatus: varchar('stripe_subscription_status', { length: 64 }),
   acceptedTermsAt: timestamp('accepted_terms_at', { withTimezone: true, mode: 'date' }),
   termsVersion: varchar('terms_version', { length: 32 }),
+  healthConsentAt: timestamp('health_consent_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
     .notNull()

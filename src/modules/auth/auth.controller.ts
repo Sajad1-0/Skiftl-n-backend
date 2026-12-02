@@ -1,7 +1,25 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../middleware/error.middleware.js';
-import { loginSchema, registerSchema } from './auth.schema.js';
-import { getCurrentUserById, loginUser, registerUser } from './auth.service.js';
+import {
+  deleteAccountSchema,
+  loginSchema,
+  passwordConfirmSchema,
+  registerSchema,
+} from './auth.schema.js';
+import {
+  deleteAccount,
+  exportMyData,
+  getCurrentUserById,
+  grantHealthConsent,
+  loginUser,
+  registerUser,
+  revokeHealthConsent,
+} from './auth.service.js';
+
+function requireUserId(req: Request): string {
+  if (!req.user) throw new AppError(401, 'Inte autentiserad');
+  return req.user.userId;
+}
 
 export async function registerController(
   req: Request,
@@ -67,16 +85,93 @@ export async function getCurrentUserController(
   next: NextFunction,
 ): Promise<void> {
   try {
-    if (!req.user) {
-      next(new AppError(401, 'Inte autentiserad'));
-      return;
-    }
-
-    const user = await getCurrentUserById(req.user.userId);
-
+    const user = await getCurrentUserById(requireUserId(req));
     res.status(200).json({
       success: true,
       message: 'Nuvarande användare hämtad',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function exportMyDataController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = passwordConfirmSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ange lösenord för att exportera data'));
+      return;
+    }
+    const data = await exportMyData(requireUserId(req), parsed.data);
+    res.status(200).json({
+      success: true,
+      message: 'Export klar',
+      data,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function deleteAccountController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = deleteAccountSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ange lösenord för att radera kontot'));
+      return;
+    }
+    await deleteAccount(requireUserId(req), parsed.data);
+    res.status(200).json({
+      success: true,
+      message: 'Kontot raderades',
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function grantHealthConsentController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const user = await grantHealthConsent(requireUserId(req));
+    res.status(200).json({
+      success: true,
+      message: 'Hälsosamtycke sparat',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function revokeHealthConsentController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = passwordConfirmSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ange lösenord för att återkalla samtycke'));
+      return;
+    }
+    const user = await revokeHealthConsent(requireUserId(req), parsed.data);
+    res.status(200).json({
+      success: true,
+      message: 'Hälsosamtycke återkallat',
       data: user,
     });
   } catch (error) {

@@ -15,5 +15,14 @@ export const loginSchema = z.object({
   password: z.string().min(8).max(72),
 });
 
+/** Lösenordsbekräftelse för känsliga åtgärder (radera, export, återkalla hälsosamtycke). */
+export const passwordConfirmSchema = z.object({
+  password: z.string().min(8).max(72),
+});
+
+export const deleteAccountSchema = passwordConfirmSchema;
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+export type PasswordConfirmInput = z.infer<typeof passwordConfirmSchema>;

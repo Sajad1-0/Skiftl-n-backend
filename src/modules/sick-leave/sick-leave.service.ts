@@ -1,6 +1,6 @@
 import { and, eq, desc, gte, lte, ne } from 'drizzle-orm';
 import { db } from '../../db/index.js';
-import { jobProfiles, shifts, sickLeavePeriods } from '../../db/schema.js';
+import { jobProfiles, shifts, sickLeavePeriods, users } from '../../db/schema.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { userHasPremium } from '../../lib/premium/premium.js';
 import { resolveHistoryRange } from '../../lib/premium/premium-guards.js';
@@ -21,6 +21,26 @@ async function assertPremium(userId: string): Promise<void> {
   if (!(await userHasPremium(userId))) {
     throw new AppError(403, 'Sjukanmälan kräver Premium');
   }
+}
+
+async function assertHealthConsent(userId: string): Promise<void> {
+  const matched = await db
+    .select({ healthConsentAt: users.healthConsentAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!matched[0]?.healthConsentAt) {
+    throw new AppError(403, 'Samtycke krävs för sjukfrånvaro');
+  }
+}
+
+async function hasHealthConsent(userId: string): Promise<boolean> {
+  const matched = await db
+    .select({ healthConsentAt: users.healthConsentAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return Boolean(matched[0]?.healthConsentAt);
 }
 
 /** YYYY-MM-DD → Date around noon UTC so Stockholm-månad blir stabil. */
@@ -128,6 +148,7 @@ async function getOwnedPeriodRow(userId: string, id: string) {
 
 export async function createSickLeave(userId: string, input: CreateSickLeaveInput) {
   await assertPremium(userId);
+  await assertHealthConsent(userId);
   const profile = await getOwnedJobProfile(userId, input.jobProfileId);
 
   await assertSickPeriodDatesAllowed(userId, input.startDate, input.endDate);
@@ -151,6 +172,7 @@ export async function createSickLeave(userId: string, input: CreateSickLeaveInpu
 
 export async function listSickLeave(userId: string, query: ListSickLeaveQuery) {
   await assertPremium(userId);
+  await assertHealthConsent(userId);
   const { from, to } = await resolveHistoryRange(userId, query.from, query.to);
   const fromKey = stockholmDateKey(from);
   const toKey = stockholmDateKey(to);
@@ -181,6 +203,7 @@ export async function listSickLeave(userId: string, query: ListSickLeaveQuery) {
 
 export async function getSickLeaveById(userId: string, id: string) {
   await assertPremium(userId);
+  await assertHealthConsent(userId);
   const row = await getOwnedPeriodRow(userId, id);
   await assertSickPeriodDatesAllowed(userId, row.startDate, row.endDate);
   const profile = await getOwnedJobProfile(userId, row.jobProfileId);
@@ -189,6 +212,7 @@ export async function getSickLeaveById(userId: string, id: string) {
 
 export async function updatedSickLeave(userId: string, id: string, input: UpdateSickLeaveInput) {
   await assertPremium(userId);
+  await assertHealthConsent(userId);
   const existing = await getOwnedPeriodRow(userId, id);
 
   const nextStart = input.startDate ?? existing.startDate;
@@ -218,6 +242,7 @@ export async function updatedSickLeave(userId: string, id: string, input: Update
 
 export async function deleteSickLeave(userId: string, id: string): Promise<void> {
   await assertPremium(userId);
+  await assertHealthConsent(userId);
   const deleted = await db
     .delete(sickLeavePeriods)
     .where(and(eq(sickLeavePeriods.id, id), eq(sickLeavePeriods.userId, userId)))
@@ -229,6 +254,9 @@ export async function deleteSickLeave(userId: string, id: string): Promise<void>
 /** För summary: alla perioder som överlappar from/to. Premium-only. */
 export async function loadSickPeriodsOverlapping(userId: string, from: Date, to: Date) {
   await assertPremium(userId);
+  if (!(await hasHealthConsent(userId))) {
+    return [];
+  }
   const fromKey = stockholmDateKey(from);
   const toKey = stockholmDateKey(to);
 

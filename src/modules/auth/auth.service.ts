@@ -1,15 +1,28 @@
 import bcrypt from 'bcrypt';
-import jwt, { type JwtPayload } from 'jsonwebtoken';
+import jwt from 'jsonwebtoken';
 import { eq } from 'drizzle-orm';
 
 import { env } from '../../config/env.js';
 import { db } from '../../db/index.js';
-import { users, type User } from '../../db/schema.js';
+import {
+  jobProfiles,
+  shifts,
+  sickLeavePeriods,
+  userTaxSettings,
+  users,
+  type User,
+} from '../../db/schema.js';
 import { AppError } from '../../middleware/error.middleware.js';
-import type { LoginInput, RegisterInput } from './auth.schema.js';
+import type {
+  DeleteAccountInput,
+  LoginInput,
+  PasswordConfirmInput,
+  RegisterInput,
+} from './auth.schema.js';
 import { enqueueOnboardingEmails } from '../../lib/email/send.js';
 import { CURRENT_TERMS_VERSION } from '../../lib/legal/terms.js';
 import { resolvePremiumAccess, type PremiumSource } from '../../lib/premium/premium.js';
+import { getStripe } from '../../lib/stripe.js';
 
 interface JWTPayload {
   userId: string;
@@ -22,13 +35,11 @@ interface PublicUser {
   lastName: string | null;
   email: string;
   isPremium: boolean;
-  /** Varifrån Premium kommer just nu (UI: banner / knappar). */
   premiumSource: PremiumSource;
-  /** ISO-slutdatum om source === 'beta'; annars null. */
   premiumBetaEndsAt: string | null;
-  /** True om användaren har Stripe-kund (kan öppna billing portal). */
   hasStripeCustomer: boolean;
   monthlySalaryGoal: number | null;
+  healthConsentAt: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +64,7 @@ function toPublicUser(user: User): PublicUser {
     hasStripeCustomer: Boolean(user.stripeCustomerId),
     // Lönemål är Premium — maska för free/downgrade (DB behåller värdet).
     monthlySalaryGoal: access.isPremium ? (user.monthlySalaryGoal ?? null) : null,
+    healthConsentAt: user.healthConsentAt ? user.healthConsentAt.toISOString() : null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -133,14 +145,15 @@ export async function loginUser(input: LoginInput): Promise<AuthResponse> {
   };
 }
 
-export async function getCurrentUserById(userId: string): Promise<PublicUser> {
-  const matchedUsers = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-
-  const user = matchedUsers[0];
-
+async function getUserRow(userId: string): Promise<User> {
+  const matched = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const user = matched[0];
   if (!user) throw new AppError(404, 'Användaren hittades inte');
+  return user;
+}
 
-  return toPublicUser(user);
+export async function getCurrentUserById(userId: string): Promise<PublicUser> {
+  return toPublicUser(await getUserRow(userId));
 }
 
 export function verifyToken(token: string): JWTPayload {
@@ -160,4 +173,120 @@ export function verifyToken(token: string): JWTPayload {
   } catch {
     throw new AppError(401, 'Ogiltigt eller utgången token');
   }
+}
+
+export async function grantHealthConsent(userId: string): Promise<PublicUser> {
+  const updated = await db
+    .update(users)
+    .set({ healthConsentAt: new Date() })
+    .where(eq(users.id, userId))
+    .returning();
+  const user = updated[0];
+  if (!user) throw new AppError(404, 'Användaren hittades inte');
+  return toPublicUser(user);
+}
+
+async function assertPassword(user: User, password: string): Promise<void> {
+  const ok = await bcrypt.compare(password, user.passwordHash);
+  if (!ok) throw new AppError(401, 'Fel lösenord');
+}
+
+/** Återkallar samtycke och raderar alla sjukperioder (atomärt). */
+export async function revokeHealthConsent(
+  userId: string,
+  input: PasswordConfirmInput,
+): Promise<PublicUser> {
+  const existing = await getUserRow(userId);
+  await assertPassword(existing, input.password);
+
+  const user = await db.transaction(async (tx) => {
+    await tx.delete(sickLeavePeriods).where(eq(sickLeavePeriods.userId, userId));
+    const updated = await tx
+      .update(users)
+      .set({ healthConsentAt: null })
+      .where(eq(users.id, userId))
+      .returning();
+    return updated[0];
+  });
+
+  if (!user) throw new AppError(404, 'Användaren hittades inte');
+  return toPublicUser(user);
+}
+
+export async function exportMyData(userId: string, input: PasswordConfirmInput) {
+  const user = await getUserRow(userId);
+  await assertPassword(user, input.password);
+
+  const [profiles, shiftRows, sickRows, taxRows] = await Promise.all([
+    db.select().from(jobProfiles).where(eq(jobProfiles.userId, userId)),
+    db.select().from(shifts).where(eq(shifts.userId, userId)),
+    db.select().from(sickLeavePeriods).where(eq(sickLeavePeriods.userId, userId)),
+    db.select().from(userTaxSettings).where(eq(userTaxSettings.userId, userId)),
+  ]);
+
+  return {
+    exportedAt: new Date().toISOString(),
+    user: {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      isPremium: user.isPremium,
+      monthlySalaryGoal: user.monthlySalaryGoal,
+      healthConsentAt: user.healthConsentAt?.toISOString() ?? null,
+      acceptedTermsAt: user.acceptedTermsAt?.toISOString() ?? null,
+      termsVersion: user.termsVersion,
+      createdAt: user.createdAt.toISOString(),
+      updatedAt: user.updatedAt.toISOString(),
+    },
+    jobProfiles: profiles,
+    shifts: shiftRows,
+    sickLeavePeriods: sickRows,
+    taxSettings: taxRows[0] ?? null,
+  };
+}
+
+async function cancelStripeForUser(user: User): Promise<void> {
+  if (!user.stripeSubscriptionId && !user.stripeCustomerId) return;
+  if (!env.STRIPE_SECRET_KEY) {
+    throw new AppError(503, 'Kan inte avsluta abonnemang: Stripe är inte konfigurerat');
+  }
+
+  const stripe = getStripe();
+
+  try {
+    if (user.stripeSubscriptionId) {
+      await stripe.subscriptions.cancel(user.stripeSubscriptionId);
+      return;
+    }
+
+    if (user.stripeCustomerId) {
+      const active = await stripe.subscriptions.list({
+        customer: user.stripeCustomerId,
+        status: 'active',
+        limit: 10,
+      });
+      const trialing = await stripe.subscriptions.list({
+        customer: user.stripeCustomerId,
+        status: 'trialing',
+        limit: 10,
+      });
+      for (const sub of [...active.data, ...trialing.data]) {
+        await stripe.subscriptions.cancel(sub.id);
+      }
+    }
+  } catch (error) {
+    console.error('[auth] stripe cancel on delete failed', {
+      userId: user.id,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw new AppError(502, 'Kunde inte avsluta Stripe-abonnemang. Kontot raderades inte.');
+  }
+}
+
+export async function deleteAccount(userId: string, input: DeleteAccountInput): Promise<void> {
+  const user = await getUserRow(userId);
+  await assertPassword(user, input.password);
+  await cancelStripeForUser(user);
+  await db.delete(users).where(eq(users.id, userId));
 }
