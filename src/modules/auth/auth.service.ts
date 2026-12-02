@@ -21,6 +21,7 @@ import type {
 } from './auth.schema.js';
 import { enqueueOnboardingEmails } from '../../lib/email/send.js';
 import { CURRENT_TERMS_VERSION } from '../../lib/legal/terms.js';
+import type { DataExportPayload } from '../../lib/pdf/monthly-report.js';
 import { resolvePremiumAccess, type PremiumSource } from '../../lib/premium/premium.js';
 import { getStripe } from '../../lib/stripe.js';
 
@@ -213,7 +214,10 @@ export async function revokeHealthConsent(
   return toPublicUser(user);
 }
 
-export async function exportMyData(userId: string, input: PasswordConfirmInput) {
+export async function exportMyData(
+  userId: string,
+  input: PasswordConfirmInput,
+): Promise<DataExportPayload> {
   const user = await getUserRow(userId);
   await assertPassword(user, input.password);
 

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { buildDataExportPdf } from '../../lib/pdf/monthly-report.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import {
   deleteAccountSchema,
@@ -108,11 +109,11 @@ export async function exportMyDataController(
       return;
     }
     const data = await exportMyData(requireUserId(req), parsed.data);
-    res.status(200).json({
-      success: true,
-      message: 'Export klar',
-      data,
-    });
+    const pdfBytes = await buildDataExportPdf(data);
+    const dateKey = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="shiftkit-export-${dateKey}.pdf"`);
+    res.status(200).send(Buffer.from(pdfBytes));
   } catch (error) {
     next(error);
   }
