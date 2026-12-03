@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 
 import { env } from './config/env.js';
 import { AppError, errorHandler } from './middleware/error.middleware.js';
@@ -33,6 +34,17 @@ function buildAllowedOrigins(): string[] {
 export function createApp(): Express {
   const app = express();
   const allowedOrigins = buildAllowedOrigins();
+
+  // Säkerhetsheaders för API (CSP sköts av Next — stäng av här)
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      crossOriginEmbedderPolicy: false,
+      // Undvik HSTS på lokal http://localhost under utveckling
+      strictTransportSecurity: env.NODE_ENV === 'production',
+    }),
+  );
 
   // Global Middleware - låst CORS
   app.use(
