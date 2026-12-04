@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { buildDataExportPdf } from '../../lib/pdf/monthly-report.js';
 import { AppError } from '../../middleware/error.middleware.js';
+import { clearAuthCookie, setAuthCookie } from '../../lib/auth-cookie.js';
 import {
   deleteAccountSchema,
   loginSchema,
@@ -34,21 +35,17 @@ export async function registerController(
       const termsIssue = parsedBody.error.issues.find((issue) =>
         issue.path.includes('acceptedTerms'),
       );
-      next(
-        new AppError(
-          400,
-          termsIssue?.message ?? 'Ogiltig registreringsdata',
-        ),
-      );
+      next(new AppError(400, termsIssue?.message ?? 'Ogiltig registreringsdata'));
       return;
     }
 
     const result = await registerUser(parsedBody.data);
 
+    setAuthCookie(res, result.token);
     res.status(201).json({
       success: true,
       message: 'Användaren skapades',
-      data: result,
+      data: { user: result.user },
     });
   } catch (error) {
     next(error);
@@ -70,10 +67,28 @@ export async function loginController(
 
     const result = await loginUser(parsedBody.data);
 
+    setAuthCookie(res, result.token);
     res.status(200).json({
       success: true,
       message: 'Inloggning lyckades',
-      data: result,
+      data: { user: result.user },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function logoutController(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    clearAuthCookie(res);
+    res.status(200).json({
+      success: true,
+      message: 'Utloggad',
+      data: null,
     });
   } catch (error) {
     next(error);
@@ -131,6 +146,7 @@ export async function deleteAccountController(
       return;
     }
     await deleteAccount(requireUserId(req), parsed.data);
+    clearAuthCookie(res);
     res.status(200).json({
       success: true,
       message: 'Kontot raderades',

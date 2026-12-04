@@ -1,25 +1,26 @@
 import type { NextFunction, Request, Response } from 'express';
+import { AUTH_COOKIE_NAME } from '../lib/auth-cookie.js';
 import { AppError } from './error.middleware.js';
 import { verifyToken } from '../modules/auth/auth.service.js';
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
-  const authorizationHeader = req.headers.authorization;
-
-  if (!authorizationHeader) {
-    next(new AppError(401, 'Authorization-header saknas'));
-    return;
+function readToken(req: Request): string | null {
+  const fromCookie = req.cookies?.[AUTH_COOKIE_NAME];
+  if (typeof fromCookie === 'string' && fromCookie.length > 0) {
+    return fromCookie;
   }
+  return null;
+}
 
-  const [scheme, token] = authorizationHeader.split(' ');
+export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+  const token = readToken(req);
 
-  if (scheme !== 'Bearer' || !token) {
-    next(new AppError(401, 'Ogiltigt Authorization-format'));
+  if (!token) {
+    next(new AppError(401, 'Inte autentiserad'));
     return;
   }
 
   try {
     const payload = verifyToken(token);
-
     req.user = {
       userId: payload.userId,
       email: payload.email,

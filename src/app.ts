@@ -1,4 +1,5 @@
 import express, { type Express } from 'express';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 
@@ -15,25 +16,12 @@ import summariesRoutes from './modules/summaries/summaries.routes.js';
 import taxSettingsRoutes from './modules/tax-settings/tax-settings.routes.js';
 import sickLeaveRoutes from './modules/sick-leave/sick-leave.routes.js';
 import salaryGoalRoutes from './modules/salary-goal/salary-goal.routes.js';
-
-/** Origins som får läsa API-svar i webbläsaren (CORS-whitelist). */
-function buildAllowedOrigins(): string[] {
-  // Origin-header har aldrig path — normalisera FRONTEND_URL till scheme+host+port
-  const fromEnv = new URL(env.FRONTEND_URL).origin;
-
-  const origins = new Set<string>([fromEnv, 'https://shiftkit.se', 'https://www.shiftkit.se']);
-
-  if (env.NODE_ENV !== 'production') {
-    origins.add('http://localhost:3000');
-    origins.add('http://127.0.0.1:3000');
-  }
-
-  return [...origins];
-}
+import { getAllowedOrigins } from './lib/cors-origin.js';
+import { requireAllowedOriginMutations } from './middleware/csrf.middleware.js';
 
 export function createApp(): Express {
   const app = express();
-  const allowedOrigins = buildAllowedOrigins();
+  const allowedOrigins = getAllowedOrigins();
 
   // Säkerhetsheaders för API (CSP sköts av Next — stäng av här)
   app.use(
@@ -45,6 +33,8 @@ export function createApp(): Express {
       strictTransportSecurity: env.NODE_ENV === 'production',
     }),
   );
+
+  app.use(cookieParser());
 
   // Global Middleware - låst CORS
   app.use(
@@ -61,8 +51,12 @@ export function createApp(): Express {
         }
         callback(new AppError(403, 'CORS: origin tillåts inte'));
       },
+      // Krävs för cross-origin httpOnly-cookies (credentials: 'include' i frontend)
+      credentials: true,
     }),
   );
+
+  app.use(requireAllowedOriginMutations);
   // Stripe webhook FÖRE express.json() — behöver rå body för signaturverifiering
   app.post('/billing/webhook', express.raw({ type: 'application/json' }), stripeWebhookController);
   app.use(express.json());
