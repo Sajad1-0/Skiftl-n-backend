@@ -7,6 +7,7 @@ import {
   getCurrentUserController,
   grantHealthConsentController,
   loginController,
+  logoutController,
   registerController,
   revokeHealthConsentController,
 } from './auth.controller.js';
@@ -26,6 +27,7 @@ const router: Router = Router();
 
 router.post('/register', authRateLimit, registerController);
 router.post('/login', authRateLimit, loginController);
+router.post('/logout', logoutController);
 router.get('/me', requireAuth, getCurrentUserController);
 router.post('/me/export', requireAuth, authRateLimit, exportMyDataController);
 router.delete('/me', requireAuth, authRateLimit, deleteAccountController);

@@ -12,7 +12,7 @@ const envSchema = z.object({
     .number()
     .int()
     .positive()
-    .default(60 * 60 * 24 * 7),
+    .default(60 * 60 * 8),
   FRONTEND_URL: z.url().default('http://localhost:3000'),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
