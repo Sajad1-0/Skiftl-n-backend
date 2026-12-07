@@ -10,6 +10,8 @@ import {
   logoutController,
   registerController,
   revokeHealthConsentController,
+  unsubscribeMarketingEmailsController,
+  updateMarketingEmailsController,
 } from './auth.controller.js';
 
 const authRateLimit = rateLimit({
@@ -33,5 +35,11 @@ router.post('/me/export', requireAuth, authRateLimit, exportMyDataController);
 router.delete('/me', requireAuth, authRateLimit, deleteAccountController);
 router.post('/me/health-consent', requireAuth, grantHealthConsentController);
 router.delete('/me/health-consent', requireAuth, authRateLimit, revokeHealthConsentController);
+router.patch('/me/marketing-emails', requireAuth, updateMarketingEmailsController);
+router.post(
+  '/marketing-emails/unsubscribe',
+  authRateLimit,
+  unsubscribeMarketingEmailsController,
+);
 
 export default router;

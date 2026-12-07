@@ -22,7 +22,17 @@ export const passwordConfirmSchema = z.object({
 
 export const deleteAccountSchema = passwordConfirmSchema;
 
+export const marketingEmailsSchema = z.object({
+  optedOut: z.boolean(),
+});
+
+export const unsubscribeTokenSchema = z.object({
+  token: z.string().min(1),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 export type PasswordConfirmInput = z.infer<typeof passwordConfirmSchema>;
+export type MarketingEmailsInput = z.infer<typeof marketingEmailsSchema>;
+export type UnsubscribeTokenInput = z.infer<typeof unsubscribeTokenSchema>;
