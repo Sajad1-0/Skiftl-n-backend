@@ -5,8 +5,10 @@ import { clearAuthCookie, setAuthCookie } from '../../lib/auth-cookie.js';
 import {
   deleteAccountSchema,
   loginSchema,
+  marketingEmailsSchema,
   passwordConfirmSchema,
   registerSchema,
+  unsubscribeTokenSchema,
 } from './auth.schema.js';
 import {
   deleteAccount,
@@ -16,6 +18,8 @@ import {
   loginUser,
   registerUser,
   revokeHealthConsent,
+  setMarketingEmailsOptOut,
+  unsubscribeMarketingEmailsByToken,
 } from './auth.service.js';
 
 function requireUserId(req: Request): string {
@@ -190,6 +194,52 @@ export async function revokeHealthConsentController(
       success: true,
       message: 'Hälsosamtycke återkallat',
       data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function updateMarketingEmailsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = marketingEmailsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ogiltig marknadsmejl-inställning'));
+      return;
+    }
+    const user = await setMarketingEmailsOptOut(requireUserId(req), parsed.data.optedOut);
+    res.status(200).json({
+      success: true,
+      message: parsed.data.optedOut
+        ? 'Avregistrerad från marknadsmejl'
+        : 'Marknadsmejl aktiverade igen',
+      data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function unsubscribeMarketingEmailsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = unsubscribeTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ogiltig avregistreringslänk'));
+      return;
+    }
+    await unsubscribeMarketingEmailsByToken(parsed.data.token);
+    res.status(200).json({
+      success: true,
+      message: 'Du är avregistrerad från marknadsmejl',
+      data: null,
     });
   } catch (error) {
     next(error);

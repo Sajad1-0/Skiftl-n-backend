@@ -19,7 +19,11 @@ import type {
   PasswordConfirmInput,
   RegisterInput,
 } from './auth.schema.js';
-import { enqueueOnboardingEmails } from '../../lib/email/send.js';
+import {
+  cancelScheduledMarketingEmails,
+  enqueueOnboardingEmails,
+} from '../../lib/email/send.js';
+import { verifyMarketingUnsubscribeToken } from '../../lib/email/unsubscribe-token.js';
 import { CURRENT_TERMS_VERSION } from '../../lib/legal/terms.js';
 import type { DataExportPayload } from '../../lib/pdf/monthly-report.js';
 import { resolvePremiumAccess, type PremiumSource } from '../../lib/premium/premium.js';
@@ -41,6 +45,7 @@ interface PublicUser {
   hasStripeCustomer: boolean;
   monthlySalaryGoal: number | null;
   healthConsentAt: string | null;
+  marketingEmailsOptedOut: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +71,7 @@ function toPublicUser(user: User): PublicUser {
     // Lönemål är Premium — maska för free/downgrade (DB behåller värdet).
     monthlySalaryGoal: access.isPremium ? (user.monthlySalaryGoal ?? null) : null,
     healthConsentAt: user.healthConsentAt ? user.healthConsentAt.toISOString() : null,
+    marketingEmailsOptedOut: user.marketingEmailsOptOutAt != null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -109,6 +115,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResponse> 
   if (!createdUser) throw new AppError(500, 'Kunde inte skapa användaren');
 
   enqueueOnboardingEmails({
+    userId: createdUser.id,
     email: createdUser.email,
     firstName: createdUser.firstName,
   });
@@ -214,6 +221,42 @@ export async function revokeHealthConsent(
   return toPublicUser(user);
 }
 
+export async function setMarketingEmailsOptOut(
+  userId: string,
+  optedOut: boolean,
+): Promise<PublicUser> {
+  const user = await getUserRow(userId);
+
+  if (optedOut) {
+    const ids = user.scheduledMarketingEmailIds ?? [];
+    await cancelScheduledMarketingEmails(ids);
+    const updated = await db
+      .update(users)
+      .set({
+        marketingEmailsOptOutAt: user.marketingEmailsOptOutAt ?? new Date(),
+        scheduledMarketingEmailIds: null,
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    if (!updated[0]) throw new AppError(404, 'Användaren hittades inte');
+    return toPublicUser(updated[0]);
+  }
+
+  const updated = await db
+    .update(users)
+    .set({ marketingEmailsOptOutAt: null })
+    .where(eq(users.id, userId))
+    .returning();
+  if (!updated[0]) throw new AppError(404, 'Användaren hittades inte');
+  return toPublicUser(updated[0]);
+}
+
+/** Publik avregistrering via signerad länk i marknadsmejl. */
+export async function unsubscribeMarketingEmailsByToken(token: string): Promise<void> {
+  const userId = verifyMarketingUnsubscribeToken(token);
+  await setMarketingEmailsOptOut(userId, true);
+}
+
 export async function exportMyData(
   userId: string,
   input: PasswordConfirmInput,
@@ -240,6 +283,7 @@ export async function exportMyData(
       healthConsentAt: user.healthConsentAt?.toISOString() ?? null,
       acceptedTermsAt: user.acceptedTermsAt?.toISOString() ?? null,
       termsVersion: user.termsVersion,
+      marketingEmailsOptOutAt: user.marketingEmailsOptOutAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     },

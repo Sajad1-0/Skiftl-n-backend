@@ -92,6 +92,13 @@
       "when": 1797000000000,
       "tag": "0012_user_health_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0013_marketing_email_opt_out",
+      "breakpoints": true
     }
   ]
 }

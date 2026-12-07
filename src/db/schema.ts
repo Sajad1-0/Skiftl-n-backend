@@ -32,6 +32,13 @@ export const users = pgTable('users', {
   acceptedTermsAt: timestamp('accepted_terms_at', { withTimezone: true, mode: 'date' }),
   termsVersion: varchar('terms_version', { length: 32 }),
   healthConsentAt: timestamp('health_consent_at', { withTimezone: true, mode: 'date' }),
+  /** null = får marknadsmejl (beta/påminnelse); satt = avregistrerad */
+  marketingEmailsOptOutAt: timestamp('marketing_emails_opt_out_at', {
+    withTimezone: true,
+    mode: 'date',
+  }),
+  /** Resend-ID:n för schemalagda marknadsmejl (avbryts vid opt-out) */
+  scheduledMarketingEmailIds: jsonb('scheduled_marketing_email_ids').$type<string[] | null>(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
     .notNull()

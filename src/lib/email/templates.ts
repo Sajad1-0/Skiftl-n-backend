@@ -7,12 +7,14 @@ export interface PremiumBetaEmailInput {
   firstName: string;
   appUrl: string;
   betaEndsLabel: string;
+  unsubscribeUrl: string;
 }
 
 export interface PaywallReminderEmailInput {
   firstName: string;
   appUrl: string;
   betaEndsLabel: string;
+  unsubscribeUrl: string;
 }
 
 function escapeHtml(value: string): string {
@@ -21,6 +23,16 @@ function escapeHtml(value: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+function marketingFooter(unsubscribeUrl: string): string {
+  const url = escapeHtml(unsubscribeUrl);
+  return `
+    <p style="color: #666; font-size: 12px; margin-top: 32px; border-top: 1px solid #e5e5e5; padding-top: 16px;">
+      Du får detta mejl som information om Shiftkit Premium-beta.
+      <a href="${url}" style="color: #2563eb;">Avregistrera dig från marknadsmejl</a>
+      (välkomst- och kontomejl påverkas inte).
+    </p>`;
 }
 
 export function welcomeEmailSubject(): string {
@@ -72,6 +84,7 @@ export function premiumBetaEmailHtml(input: PremiumBetaEmailInput): string {
     </ul>
     <p><a href="${url}/premium" style="color: #2563eb;">Se Premium</a></p>
     <p style="color: #666; font-size: 14px;">Vi hör av oss innan betan tar slut.<br />Shiftkit</p>
+    ${marketingFooter(input.unsubscribeUrl)}
   </body>
 </html>`.trim();
 }
@@ -94,6 +107,7 @@ export function paywallReminderEmailHtml(input: PaywallReminderEmailInput): stri
     <p>Efter det behåller du gratisplanen. Vill du fortsätta med Premium (historik, flera profiler, bulk-logg m.m.) kan du uppgradera när som helst.</p>
     <p><a href="${url}/premium" style="color: #2563eb;">Hantera Premium</a></p>
     <p style="color: #666; font-size: 14px;">Tack för att du testar Shiftkit.<br />Shiftkit</p>
+    ${marketingFooter(input.unsubscribeUrl)}
   </body>
 </html>`.trim();
 }

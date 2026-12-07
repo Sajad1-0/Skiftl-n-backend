@@ -16,6 +16,7 @@ export interface DataExportPayload {
     healthConsentAt: string | null;
     acceptedTermsAt: string | null;
     termsVersion: string | null;
+    marketingEmailsOptOutAt: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -157,6 +158,9 @@ export async function buildDataExportPdf(payload: DataExportPayload): Promise<Ui
   pdf.line(`Halsosamtycke: ${u.healthConsentAt ? formatDate(u.healthConsentAt) : 'nej'}`);
   pdf.line(`Villkor accepterade: ${u.acceptedTermsAt ? formatDate(u.acceptedTermsAt) : '-'}`);
   pdf.line(`Villkorsversion: ${u.termsVersion ?? '-'}`);
+  pdf.line(
+    `Marknadsmejl: ${u.marketingEmailsOptOutAt ? `avregistrerad ${formatDate(u.marketingEmailsOptOutAt)}` : 'ja'}`,
+  );
   pdf.line(`Skapat: ${formatDate(u.createdAt)}`);
   pdf.line(`Uppdaterat: ${formatDate(u.updatedAt)}`);
 
