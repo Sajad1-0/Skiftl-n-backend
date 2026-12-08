@@ -99,6 +99,13 @@
       "when": 1797500000000,
       "tag": "0013_marketing_email_opt_out",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0014_password_reset",
+      "breakpoints": true
     }
   ]
 }

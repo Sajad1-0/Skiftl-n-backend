@@ -1,4 +1,3 @@
-// src/lib/email/send.ts
 import { eq } from 'drizzle-orm';
 import { Resend } from 'resend';
 
@@ -12,6 +11,8 @@ import {
   premiumBetaScheduledAt,
 } from './schedule.js';
 import {
+  passwordResetEmailHtml,
+  passwordResetEmailSubject,
   paywallReminderEmailHtml,
   paywallReminderEmailSubject,
   premiumBetaEmailHtml,
@@ -174,5 +175,18 @@ export function enqueueOnboardingEmails(recipient: OnboardingEmailRecipient): vo
       email: recipient.email,
       message,
     });
+  });
+}
+
+export async function sendPasswordResetEmail(params: {
+  email: string;
+  firstName: string;
+  resetUrl: string;
+}): Promise<void> {
+  const firstName = params.firstName.trim() || 'där';
+  await sendOrSchedule({
+    to: params.email,
+    subject: passwordResetEmailSubject(),
+    html: passwordResetEmailHtml({ firstName, resetUrl: params.resetUrl }),
   });
 }

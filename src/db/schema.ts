@@ -23,6 +23,11 @@ export const users = pgTable('users', {
   lastName: varchar('last_name', { length: 100 }),
   email: varchar('email', { length: 255 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
+  passwordResetTokenHash: text('passwrod_reset_token_hash'),
+  passwordResetExpiresAt: timestamp('password_reset_expires_at', {
+    withTimezone: true,
+    mode: 'date',
+  }),
   isPremium: boolean('is_premium').notNull().default(false),
   // Belopp i öre (heltal). Nettolön per månad.
   monthlySalaryGoal: integer('monthly_salary_goal'),

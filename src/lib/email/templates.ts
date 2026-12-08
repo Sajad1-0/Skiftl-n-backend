@@ -17,6 +17,11 @@ export interface PaywallReminderEmailInput {
   unsubscribeUrl: string;
 }
 
+export interface PasswordResetEmailInput {
+  firstName: string;
+  resetUrl: string;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -110,4 +115,26 @@ export function paywallReminderEmailHtml(input: PaywallReminderEmailInput): stri
     ${marketingFooter(input.unsubscribeUrl)}
   </body>
 </html>`.trim();
+}
+
+export function passwordResetEmailSubject(): string {
+  return 'Återställ ditt Shiftkit-lösenord';
+}
+
+export function passwordResetEmailHtml(input: PasswordResetEmailInput): string {
+  const name = escapeHtml(input.firstName);
+  const url = escapeHtml(input.resetUrl);
+
+  return `
+  <!DOCTYPE html>
+<html lang="sv">
+  <body style="font-family: system-ui, sans-serif; line-height: 1.5; color: #111; max-width: 560px; margin: 0 auto; padding: 24px;">
+    <p>Hej ${name},</p>
+    <p>Du (eller någon annan) har bett om att återställa lösenordet för ditt Shiftkit-konto.</p>
+    <p><a href="${url}" style="color: #2563eb;">Välj nytt lösenord</a></p>
+    <p style="color: #666; font-size: 14px;">Länken gäller i en timme. Om du inte begärt detta kan du ignorera mejlet.</p>
+    <p style="color: #666; font-size: 14px;">Shiftkit</p>
+  </body>
+</html>
+  `.trim();
 }

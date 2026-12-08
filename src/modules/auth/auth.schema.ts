@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { email, z } from 'zod';
 
 export const registerSchema = z.object({
   firstName: z.string().trim().min(2).max(100),
@@ -20,6 +20,15 @@ export const passwordConfirmSchema = z.object({
   password: z.string().min(8).max(72),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(8).max(72),
+});
+
 export const deleteAccountSchema = passwordConfirmSchema;
 
 export const marketingEmailsSchema = z.object({
@@ -34,5 +43,7 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
 export type PasswordConfirmInput = z.infer<typeof passwordConfirmSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type MarketingEmailsInput = z.infer<typeof marketingEmailsSchema>;
 export type UnsubscribeTokenInput = z.infer<typeof unsubscribeTokenSchema>;
