@@ -1,4 +1,3 @@
-// src/lib/email/send.ts
 import { eq } from 'drizzle-orm';
 import { Resend } from 'resend';
 
@@ -12,6 +11,8 @@ import {
   premiumBetaScheduledAt,
 } from './schedule.js';
 import {
+  passwordResetEmailHtml,
+  passwordResetEmailSubject,
   paywallReminderEmailHtml,
   paywallReminderEmailSubject,
   premiumBetaEmailHtml,
@@ -175,4 +176,23 @@ export function enqueueOnboardingEmails(recipient: OnboardingEmailRecipient): vo
       message,
     });
   });
+}
+
+export async function sendPasswordResetEmail(params: {
+  email: string;
+  firstName: string;
+  resetUrl: string;
+}): Promise<void> {
+  if (!getResend()) {
+    throw new Error('RESEND_API_KEY saknas — kan inte skicka återställningsmejl');
+  }
+  const firstName = params.firstName.trim() || 'där';
+  const emailId = await sendOrSchedule({
+    to: params.email,
+    subject: passwordResetEmailSubject(),
+    html: passwordResetEmailHtml({ firstName, resetUrl: params.resetUrl }),
+  });
+  if (!emailId) {
+    throw new Error('Återställningsmejl skickades inte');
+  }
 }

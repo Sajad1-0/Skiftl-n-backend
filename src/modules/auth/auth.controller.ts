@@ -9,6 +9,8 @@ import {
   passwordConfirmSchema,
   registerSchema,
   unsubscribeTokenSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
 } from './auth.schema.js';
 import {
   deleteAccount,
@@ -20,6 +22,8 @@ import {
   revokeHealthConsent,
   setMarketingEmailsOptOut,
   unsubscribeMarketingEmailsByToken,
+  resetPasswordWithToken,
+  requestPasswordReset,
 } from './auth.service.js';
 
 function requireUserId(req: Request): string {
@@ -110,6 +114,51 @@ export async function getCurrentUserController(
       success: true,
       message: 'Nuvarande användare hämtad',
       data: user,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forgotPasswordController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = forgotPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ange en giltig e-postadress'));
+      return;
+    }
+    await requestPasswordReset(parsed.data);
+    res.status(200).json({
+      success: true,
+      message: 'Om kontot finns skickar vi en länk för att återställa lösenordet',
+      data: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetPasswordController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      next(new AppError(400, 'Ogiltig återställningsdata'));
+      return;
+    }
+    await resetPasswordWithToken(parsed.data);
+    clearAuthCookie(res); // om någon var inloggad i samma webbläsare
+    res.status(200).json({
+      success: true,
+      message: 'Lösenordet är uppdaterat. Du kan logga in.',
+      data: null,
     });
   } catch (error) {
     next(error);

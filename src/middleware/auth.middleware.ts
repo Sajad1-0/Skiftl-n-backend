@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_COOKIE_NAME } from '../lib/auth-cookie.js';
 import { AppError } from './error.middleware.js';
-import { verifyToken } from '../modules/auth/auth.service.js';
+import { verifySessionToken } from '../modules/auth/auth.service.js';
 
 function readToken(req: Request): string | null {
   const fromCookie = req.cookies?.[AUTH_COOKIE_NAME];
@@ -11,7 +11,11 @@ function readToken(req: Request): string | null {
   return null;
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function requireAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): Promise<void> {
   const token = readToken(req);
 
   if (!token) {
@@ -20,7 +24,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
 
   try {
-    const payload = verifyToken(token);
+    const payload = await verifySessionToken(token);
     req.user = {
       userId: payload.userId,
       email: payload.email,

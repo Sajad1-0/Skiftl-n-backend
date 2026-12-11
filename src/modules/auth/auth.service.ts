@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { eq } from 'drizzle-orm';
+import { eq, and, gt, isNotNull } from 'drizzle-orm';
 
 import { env } from '../../config/env.js';
 import { db } from '../../db/index.js';
@@ -15,14 +16,14 @@ import {
 import { AppError } from '../../middleware/error.middleware.js';
 import type {
   DeleteAccountInput,
+  ForgotPasswordInput,
   LoginInput,
   PasswordConfirmInput,
   RegisterInput,
+  ResetPasswordInput,
 } from './auth.schema.js';
-import {
-  cancelScheduledMarketingEmails,
-  enqueueOnboardingEmails,
-} from '../../lib/email/send.js';
+import { cancelScheduledMarketingEmails, enqueueOnboardingEmails } from '../../lib/email/send.js';
+import { sendPasswordResetEmail } from '../../lib/email/send.js';
 import { verifyMarketingUnsubscribeToken } from '../../lib/email/unsubscribe-token.js';
 import { CURRENT_TERMS_VERSION } from '../../lib/legal/terms.js';
 import type { DataExportPayload } from '../../lib/pdf/monthly-report.js';
@@ -32,6 +33,7 @@ import { getStripe } from '../../lib/stripe.js';
 interface JWTPayload {
   userId: string;
   email: string;
+  sessionVersion: number;
 }
 
 interface PublicUser {
@@ -55,6 +57,7 @@ interface AuthResponse {
   user: PublicUser;
 }
 
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 timme
 const SALT_ROUNDS = 12;
 
 function toPublicUser(user: User): PublicUser {
@@ -81,6 +84,10 @@ function signToken(payload: JWTPayload): string {
   return jwt.sign(payload, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN_SECONDS,
   });
+}
+
+function hashResetToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
 export async function registerUser(input: RegisterInput): Promise<AuthResponse> {
@@ -123,6 +130,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResponse> 
   const token = signToken({
     userId: createdUser.id,
     email: createdUser.email,
+    sessionVersion: createdUser.sessionVersion,
   });
 
   return {
@@ -145,6 +153,7 @@ export async function loginUser(input: LoginInput): Promise<AuthResponse> {
   const token = signToken({
     userId: user.id,
     email: user.email,
+    sessionVersion: user.sessionVersion,
   });
 
   return {
@@ -172,15 +181,99 @@ export function verifyToken(token: string): JWTPayload {
 
     const userId = 'userId' in decoded ? decoded.userId : undefined;
     const email = 'email' in decoded ? decoded.email : undefined;
+    const rawSv = 'sessionVersion' in decoded ? decoded.sessionVersion : 0;
+    const sessionVersion = typeof rawSv === 'number' && Number.isInteger(rawSv) ? rawSv : 0;
 
     if (typeof userId !== 'string' || typeof email !== 'string') {
       throw new AppError(401, 'Ogiltig token');
     }
 
-    return { userId, email };
-  } catch {
+    return { userId, email, sessionVersion };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(401, 'Ogiltigt eller utgången token');
   }
+}
+
+/** Verifierar JWT och att sessionVersion fortfarande matchar DB (efter lösenordsbyte). */
+export async function verifySessionToken(token: string): Promise<JWTPayload> {
+  const payload = verifyToken(token);
+  const matched = await db.select().from(users).where(eq(users.id, payload.userId)).limit(1);
+  const user = matched[0];
+  if (!user || user.sessionVersion !== payload.sessionVersion) {
+    throw new AppError(401, 'Ogiltigt eller utgången token');
+  }
+  return payload;
+}
+
+export async function requestPasswordReset(input: ForgotPasswordInput): Promise<void> {
+  const matched = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
+  const user = matched[0];
+  // Samma utfall utåt oavsett om kontot finns (anti-enumerering).
+  if (!user) return;
+
+  const rawToken = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+
+  await db
+    .update(users)
+    .set({ passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt })
+    .where(eq(users.id, user.id));
+
+  const appUrl = env.FRONTEND_URL.replace(/\/$/, '');
+  const resetUrl = `${appUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+  try {
+    await sendPasswordResetEmail({
+      email: user.email,
+      firstName: user.firstName,
+      resetUrl,
+    });
+  } catch (error) {
+    console.error('[auth] password reset email failed', {
+      userId: user.id,
+      message: error instanceof Error ? error.message : String(error),
+    });
+
+    // Rensa endast den token som misslyckades (skyddar samtidiga forgot-requests)
+    await db
+      .update(users)
+      .set({ passwordResetTokenHash: null, passwordResetExpiresAt: null })
+      .where(and(eq(users.id, user.id), eq(users.passwordResetTokenHash, tokenHash)));
+    // Kasta inte — klienten ska alltid få samma generiska 200-svar.
+  }
+}
+
+export async function resetPasswordWithToken(input: ResetPasswordInput): Promise<void> {
+  const tokenHash = hashResetToken(input.token);
+  const now = new Date();
+
+  const matched = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        eq(users.passwordResetTokenHash, tokenHash),
+        isNotNull(users.passwordResetExpiresAt),
+        gt(users.passwordResetExpiresAt, now),
+      ),
+    )
+    .limit(1);
+  const user = matched[0];
+  if (!user) throw new AppError(400, 'Ogiltigt eller utgången återställningslänk');
+
+  const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
+
+  await db
+    .update(users)
+    .set({
+      passwordHash,
+      passwordResetTokenHash: null,
+      passwordResetExpiresAt: null,
+      sessionVersion: user.sessionVersion + 1,
+    })
+    .where(eq(users.id, user.id));
 }
 
 export async function grantHealthConsent(userId: string): Promise<PublicUser> {
