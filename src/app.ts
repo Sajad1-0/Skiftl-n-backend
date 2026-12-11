@@ -23,6 +23,11 @@ export function createApp(): Express {
   const app = express();
   const allowedOrigins = getAllowedOrigins();
 
+  // Railway/reverse proxy — korrekt req.ip för rate limits
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
+
   // Säkerhetsheaders för API (CSP sköts av Next — stäng av här)
   app.use(
     helmet({

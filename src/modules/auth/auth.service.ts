@@ -33,6 +33,7 @@ import { getStripe } from '../../lib/stripe.js';
 interface JWTPayload {
   userId: string;
   email: string;
+  sessionVersion: number;
 }
 
 interface PublicUser {
@@ -129,6 +130,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResponse> 
   const token = signToken({
     userId: createdUser.id,
     email: createdUser.email,
+    sessionVersion: createdUser.sessionVersion,
   });
 
   return {
@@ -151,6 +153,7 @@ export async function loginUser(input: LoginInput): Promise<AuthResponse> {
   const token = signToken({
     userId: user.id,
     email: user.email,
+    sessionVersion: user.sessionVersion,
   });
 
   return {
@@ -178,20 +181,35 @@ export function verifyToken(token: string): JWTPayload {
 
     const userId = 'userId' in decoded ? decoded.userId : undefined;
     const email = 'email' in decoded ? decoded.email : undefined;
+    const rawSv = 'sessionVersion' in decoded ? decoded.sessionVersion : 0;
+    const sessionVersion = typeof rawSv === 'number' && Number.isInteger(rawSv) ? rawSv : 0;
 
     if (typeof userId !== 'string' || typeof email !== 'string') {
       throw new AppError(401, 'Ogiltig token');
     }
 
-    return { userId, email };
-  } catch {
+    return { userId, email, sessionVersion };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(401, 'Ogiltigt eller utgången token');
   }
+}
+
+/** Verifierar JWT och att sessionVersion fortfarande matchar DB (efter lösenordsbyte). */
+export async function verifySessionToken(token: string): Promise<JWTPayload> {
+  const payload = verifyToken(token);
+  const matched = await db.select().from(users).where(eq(users.id, payload.userId)).limit(1);
+  const user = matched[0];
+  if (!user || user.sessionVersion !== payload.sessionVersion) {
+    throw new AppError(401, 'Ogiltigt eller utgången token');
+  }
+  return payload;
 }
 
 export async function requestPasswordReset(input: ForgotPasswordInput): Promise<void> {
   const matched = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
   const user = matched[0];
+  // Samma utfall utåt oavsett om kontot finns (anti-enumerering).
   if (!user) return;
 
   const rawToken = crypto.randomBytes(32).toString('base64url');
@@ -218,12 +236,12 @@ export async function requestPasswordReset(input: ForgotPasswordInput): Promise<
       message: error instanceof Error ? error.message : String(error),
     });
 
-    // Rensa token om mejl misslyckades så DB inte har "hängande" resets
+    // Rensa endast den token som misslyckades (skyddar samtidiga forgot-requests)
     await db
       .update(users)
       .set({ passwordResetTokenHash: null, passwordResetExpiresAt: null })
-      .where(eq(users.id, user.id));
-    throw new AppError(502, 'Kunde inte skicka återställningsmejl. Försök igen senare.');
+      .where(and(eq(users.id, user.id), eq(users.passwordResetTokenHash, tokenHash)));
+    // Kasta inte — klienten ska alltid få samma generiska 200-svar.
   }
 }
 
@@ -249,7 +267,12 @@ export async function resetPasswordWithToken(input: ResetPasswordInput): Promise
 
   await db
     .update(users)
-    .set({ passwordHash, passwordResetTokenHash: null, passwordResetExpiresAt: null })
+    .set({
+      passwordHash,
+      passwordResetTokenHash: null,
+      passwordResetExpiresAt: null,
+      sessionVersion: user.sessionVersion + 1,
+    })
     .where(eq(users.id, user.id));
 }
 
