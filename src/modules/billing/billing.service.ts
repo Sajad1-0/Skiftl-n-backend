@@ -43,26 +43,72 @@ async function ensureStripeCustomer(userId: string): Promise<string> {
   return customer.id;
 }
 
-export async function createCheckoutSessionUrl(userId: string): Promise<{ url: string }> {
+const CHECKOUT_RETURN_PATHS = new Set([
+  '/premium?success=1',
+  '/premium?canceled=1',
+  '/onboarding?step=tax',
+  '/onboarding?step=premium',
+]);
+
+function resolveCheckoutReturnPath(path: string | undefined, fallback: string): string {
+  if (!path) return fallback;
+  if (!CHECKOUT_RETURN_PATHS.has(path)) {
+    throw new AppError(400, 'Ogiltig return-URL för checkout');
+  }
+  return path;
+}
+
+export async function createCheckoutSessionUrl(
+  userId: string,
+  options?: { successPath?: string; cancelPath?: string },
+): Promise<{ url: string }> {
   const user = await getUserOrThrow(userId);
 
   if (emailHasPremiumBypass(user.email)) {
     throw new AppError(400, 'Ditt konto har redan Premium (bypass)');
   }
-  if (user.isPremium && user.stripeSubscriptionId) {
-    throw new AppError(400, 'Du har redan ett aktivt Premium-abonnemang');
+  // Blockera tidigt — även om webhook ännu inte satt isPremium
+  if (user.isPremium || user.stripeSubscriptionId) {
+    throw new AppError(400, 'Du har redan ett Premium-abonnemang');
   }
 
   const customerId = await ensureStripeCustomer(userId);
   const stripe = getStripe();
   const priceId = requireStripePriceId();
 
+  // Skydda mot dubbel checkout under webhook-latency (incomplete/active m.m.)
+  const existingSubs = await stripe.subscriptions.list({
+    customer: customerId,
+    status: 'all',
+    limit: 20,
+  });
+  const blockingStatuses = new Set([
+    'active',
+    'trialing',
+    'incomplete',
+    'past_due',
+    'unpaid',
+  ]);
+  const hasBlockingSub = existingSubs.data.some(
+    (sub) => blockingStatuses.has(sub.status) && subscriptionHasPremiumPrice(sub),
+  );
+  if (hasBlockingSub) {
+    throw new AppError(
+      400,
+      'Du har redan en pågående Premium-prenumeration. Vänta tills den aktiveras eller öppna kundportalen.',
+    );
+  }
+
+  const appUrl = env.FRONTEND_URL.replace(/\/$/, '');
+  const successPath = resolveCheckoutReturnPath(options?.successPath, '/premium?success=1');
+  const cancelPath = resolveCheckoutReturnPath(options?.cancelPath, '/premium?canceled=1');
+
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     customer: customerId,
     line_items: [{ price: priceId, quantity: 1 }],
-    success_url: `${env.FRONTEND_URL}/premium?success=1`,
-    cancel_url: `${env.FRONTEND_URL}/premium?canceled=1`,
+    success_url: `${appUrl}${successPath}`,
+    cancel_url: `${appUrl}${cancelPath}`,
     client_reference_id: userId,
     metadata: { userId },
     subscription_data: { metadata: { userId } },

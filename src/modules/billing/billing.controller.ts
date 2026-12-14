@@ -21,7 +21,10 @@ export async function createCheckoutController(
 ): Promise<void> {
   try {
     const userId = requiredUser(req);
-    const data = await createCheckoutSessionUrl(userId);
+    const successPath =
+      typeof req.body?.successPath === 'string' ? req.body.successPath : undefined;
+    const cancelPath = typeof req.body?.cancelPath === 'string' ? req.body.cancelPath : undefined;
+    const data = await createCheckoutSessionUrl(userId, { successPath, cancelPath });
 
     res.status(200).json({
       success: true,
