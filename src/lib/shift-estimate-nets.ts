@@ -29,7 +29,12 @@ export async function resolveTableCtx(
   if (!settings) return undefined;
 
   const brackets = await loadTaxBrackets(settings.taxYear, settings.tableNumber);
-  if (brackets.length === 0) return undefined;
+  if (brackets.length === 0) {
+    throw new AppError(
+      400,
+      'Skattetabell saknas för valt år/tabellnummer. Kör pnpm db:seed:tax-tables.',
+    );
+  }
 
   return {
     brackets,

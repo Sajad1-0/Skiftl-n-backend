@@ -1,11 +1,9 @@
 import 'dotenv/config';
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { eq } from 'drizzle-orm';
 
-import { loadSkattetabellCsvFile } from '../lib/tax/parse-csv.js';
+import { loadTaxBracketsForYear } from '../lib/tax/load-year-brackets.js';
+import { LATEST_PUBLISHED_TAX_TABLE_YEAR } from '../lib/tax/published-tax-year.js';
 import { db } from './index.js';
 import { taxTableBrackets } from './schema.js';
 
@@ -18,19 +16,12 @@ function assertSeedAllowed(): void {
 async function main() {
   assertSeedAllowed();
 
-  const year = Number(process.argv[2] ?? 2026);
+  const year = Number(process.argv[2] ?? LATEST_PUBLISHED_TAX_TABLE_YEAR);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) {
     throw new Error('Användning: pnpm db:seed:tax-tables [year]');
   }
 
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const csvPath = path.resolve(here, `../../data/skattetabell-manadslon-${year}.csv`);
-
-  const parsed = loadSkattetabellCsvFile(csvPath);
-  const brackets = parsed.filter((b) => b.year === year);
-  if (brackets.length === 0) {
-    throw new Error(`Inga rader för year=${year} i ${csvPath}`);
-  }
+  const { brackets, sourcePath } = loadTaxBracketsForYear(year);
 
   await db.transaction(async (tx) => {
     await tx.delete(taxTableBrackets).where(eq(taxTableBrackets.year, year));
@@ -57,7 +48,7 @@ async function main() {
     }
   });
 
-  console.log(`Skattetabell ${year}: ${brackets.length} brackets seedade från ${csvPath}`);
+  console.log(`Skattetabell ${year}: ${brackets.length} brackets seedade från ${sourcePath}`);
 }
 
 main()
