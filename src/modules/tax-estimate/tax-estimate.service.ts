@@ -45,7 +45,7 @@ export async function estimateMonthly(input: EstimateMonthlyInput) {
     });
 
     return {
-      year: input.taxYear,
+      taxYear: input.taxYear,
       tableNumber: input.tableNumber,
       columnNumber: column,
       dayType: '30B' as const,

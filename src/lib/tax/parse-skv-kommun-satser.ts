@@ -18,10 +18,15 @@ export interface MunicipalityTaxTable {
 const MIN_MUNICIPALITIES = 280;
 const MAX_MUNICIPALITIES = 300;
 
-function tableFromRate(rate: number): number {
-  const whole = Math.floor(rate + 1e-12);
-  const frac = rate - whole;
-  return frac + 1e-12 >= 0.51 ? whole + 1 : whole;
+/**
+ * SKV: öretal högst 50 → avrunda nedåt (32.50 → 32). Allt över 50 öre → uppåt.
+ * Satser har tre decimaler (t.ex. 34.503), så 34.503 → tabell 35.
+ */
+export function tableFromRate(rate: number): number {
+  const thousandths = Math.round(rate * 1000);
+  const whole = Math.floor(thousandths / 1000);
+  const remainder = thousandths % 1000;
+  return remainder > 500 ? whole + 1 : whole;
 }
 
 export function assertMunicipalityCoverage(
