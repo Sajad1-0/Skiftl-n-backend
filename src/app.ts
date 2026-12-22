@@ -16,6 +16,7 @@ import summariesRoutes from './modules/summaries/summaries.routes.js';
 import taxSettingsRoutes from './modules/tax-settings/tax-settings.routes.js';
 import sickLeaveRoutes from './modules/sick-leave/sick-leave.routes.js';
 import salaryGoalRoutes from './modules/salary-goal/salary-goal.routes.js';
+import taxEstimateRoutes from './modules/tax-estimate/tax-estimate.routes.js';
 import { getAllowedOrigins } from './lib/cors-origin.js';
 import { requireAllowedOriginMutations } from './middleware/csrf.middleware.js';
 
@@ -77,6 +78,7 @@ export function createApp(): Express {
   app.use('/sick-leave', sickLeaveRoutes);
   app.use('/summaries', summariesRoutes);
   app.use('/tax-settings', taxSettingsRoutes);
+  app.use('/tax', taxEstimateRoutes);
 
   // Error handler - Måste vara sist
   app.use(errorHandler);
