@@ -20,7 +20,14 @@ export function listMunicipalities(year?: number) {
       municipalities: listMunicipalitiesForYear(taxYear),
     };
   } catch (error) {
-    throw new AppError(404, `Kommunlista saknas för ${taxYear}`);
+    console.error('[tax] municipality list failed', {
+      taxYear,
+      message: error instanceof Error ? error.message : error,
+    });
+    if (error instanceof Error && error.message.startsWith('Saknar kommunsatser')) {
+      throw new AppError(404, `Kommunlista saknas för ${taxYear}`);
+    }
+    throw new AppError(500, 'Kunde inte läsa kommunlistan');
   }
 }
 
