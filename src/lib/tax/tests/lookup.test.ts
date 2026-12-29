@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { taxForGrossFromBrackets } from './lookup.js';
-import { estimatedShiftNetOre } from './marginal.js';
-import { OPEN_ENDED_INCOME_TO_ORE, parseSkattetabellCsv } from './parse-csv.js';
-import type { TaxBracket } from './types.js';
+import { taxForGrossFromBrackets } from '../lookup.js';
+import { estimatedShiftNetOre } from '../marginal.js';
+import { OPEN_ENDED_INCOME_TO_ORE, parseSkattetabellCsv } from '../parse-csv.js';
+import type { TaxBracket } from '../types.js';
 
 const fixture: TaxBracket[] = [
   {

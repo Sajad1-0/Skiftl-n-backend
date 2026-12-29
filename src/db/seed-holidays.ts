@@ -26,6 +26,7 @@ async function main() {
   console.log(
     `Helgkalender synkad SE ${fromYear}–${toYear}: ${result.holidayCount} helgdagar, ${result.aftonCount} aftnar`,
   );
+  console.log('Starta om API-processen så helgdagscachen laddas om från DB.');
 }
 
 main()

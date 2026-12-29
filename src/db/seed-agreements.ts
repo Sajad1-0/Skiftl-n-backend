@@ -119,6 +119,7 @@ async function seed() {
   });
 
   console.log('Seed klar: handels_retail (§ 8.1), SE-helgdagar, aftnar (jul/nyår/midsommar)');
+  console.log('Starta om API-processen så OB-regel- och helgdagscachen laddas om från DB.');
 }
 
 seed()

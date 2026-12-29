@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseSkvManadFixedLine, parseSkvManadTxt } from './parse-skv-manad-txt.js';
-import { OPEN_ENDED_INCOME_TO_ORE } from './parse-csv.js';
+import { parseSkvManadFixedLine, parseSkvManadTxt } from '../parse-skv-manad-txt.js';
+import { OPEN_ENDED_INCOME_TO_ORE } from '../parse-csv.js';
 
 describe('parseSkvManadFixedLine', () => {
   it('parsar spaced 30B-rad', () => {
@@ -47,7 +47,6 @@ describe('parseSkvManadFixedLine', () => {
     assert.equal(row, null);
   });
 });
-
 
 describe('parseSkvManadTxt', () => {
   it('konverterar till brackets med öre och öppet intervall', () => {
