@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseSkvKommunSatser } from './parse-skv-kommun-satser.js';
+import { parseSkvKommunSatser } from '../parse-skv-kommun-satser.js';
 
 describe('parseSkvKommunSatser', () => {
   it('mappar kommunkod, sats och avrundat tabellnummer från TSV', () => {
@@ -53,4 +53,3 @@ describe('parseSkvKommunSatser', () => {
     assert.throws(() => parseSkvKommunSatser(text, 2027), /motstridig/);
   });
 });
-

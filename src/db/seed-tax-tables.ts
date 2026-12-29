@@ -49,6 +49,7 @@ async function main() {
   });
 
   console.log(`Skattetabell ${year}: ${brackets.length} brackets seedade från ${sourcePath}`);
+  console.log('Starta om API-processen så skattetabell-cachen laddas om från DB.');
 }
 
 main()

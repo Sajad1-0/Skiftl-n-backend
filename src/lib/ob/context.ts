@@ -16,6 +16,14 @@ export interface ObPayContext {
   dayBeforeHolidays: Set<string>;
 }
 
+interface HolidayCalendarCache {
+  holiday: Set<string>;
+  dayBeforeHolidays: Set<string>;
+}
+
+const holidayCache: { current: HolidayCalendarCache | null } = { current: null };
+const rulesCache = new Map<string, ObRuleInput[]>();
+
 function asDayKind(value: string): DayKind {
   const allowed: DayKind[] = [
     'weekday',
@@ -31,6 +39,68 @@ function asDayKind(value: string): DayKind {
   }
 
   return value as DayKind;
+}
+
+function copyRules(rules: ObRuleInput[]): ObRuleInput[] {
+  return rules.map((rule) => ({ ...rule }));
+}
+
+function copyHolidayCalendar(calendar: HolidayCalendarCache): HolidayCalendarCache {
+  return {
+    holiday: new Set(calendar.holiday),
+    dayBeforeHolidays: new Set(calendar.dayBeforeHolidays),
+  };
+}
+
+export function clearObContextCache(): void {
+  holidayCache.current = null;
+  rulesCache.clear();
+}
+
+async function loadHolidayCalendar(): Promise<HolidayCalendarCache> {
+  if (holidayCache.current) {
+    return copyHolidayCalendar(holidayCache.current);
+  }
+
+  const holidayRows = await db.select({ d: publicHolidays.holidayDate }).from(publicHolidays);
+  const aftonRows = await db
+    .select({ d: publicDayBeforeHolidays.dayBeforeHolidayDate })
+    .from(publicDayBeforeHolidays);
+
+  const loaded: HolidayCalendarCache = {
+    holiday: new Set(holidayRows.map((h) => h.d)),
+    dayBeforeHolidays: new Set(aftonRows.map((a) => a.d)),
+  };
+
+  // Tom kalender cachas inte: första request före seed får inte låsa fast 0 helgdagar.
+  if (loaded.holiday.size > 0) {
+    holidayCache.current = loaded;
+  }
+
+  return copyHolidayCalendar(loaded);
+}
+
+async function loadRulesForVersion(versionId: string): Promise<ObRuleInput[]> {
+  const hit = rulesCache.get(versionId);
+  if (hit) return copyRules(hit);
+
+  const ruleRows = await db.select().from(obRules).where(eq(obRules.versionId, versionId));
+
+  const rules: ObRuleInput[] = ruleRows.map((r) => ({
+    dayKind: asDayKind(r.dayKind),
+    startTime: String(r.startTime),
+    endTime: String(r.endTime),
+    obPercent: Number(r.obPercent),
+    priority: r.priority,
+    label: r.label,
+  }));
+
+  // Tom regellista cachas inte — seed av avtal i annan process ska synas utan omstart.
+  if (rules.length > 0) {
+    rulesCache.set(versionId, rules);
+  }
+
+  return copyRules(rules);
 }
 
 /** Hitta version som gäller för `at` (passets start). */
@@ -68,26 +138,15 @@ export async function loadObPayContext(
   const version = await findEffectiveVersion(agreementId, at);
   if (!version) return null;
 
-  const ruleRows = await db.select().from(obRules).where(eq(obRules.versionId, version.id));
-
-  const rules: ObRuleInput[] = ruleRows.map((r) => ({
-    dayKind: asDayKind(r.dayKind),
-    startTime: String(r.startTime),
-    endTime: String(r.endTime),
-    obPercent: Number(r.obPercent),
-    priority: r.priority,
-    label: r.label,
-  }));
-
-  const holidayRows = await db.select({ d: publicHolidays.holidayDate }).from(publicHolidays);
-  const aftonRows = await db
-    .select({ d: publicDayBeforeHolidays.dayBeforeHolidayDate })
-    .from(publicDayBeforeHolidays);
+  const [rules, calendar] = await Promise.all([
+    loadRulesForVersion(version.id),
+    loadHolidayCalendar(),
+  ]);
 
   return {
     agreementVersionId: version.id,
     rules,
-    holiday: new Set(holidayRows.map((h) => h.d)),
-    dayBeforeHolidays: new Set(aftonRows.map((a) => a.d)),
+    holiday: calendar.holiday,
+    dayBeforeHolidays: calendar.dayBeforeHolidays,
   };
 }
